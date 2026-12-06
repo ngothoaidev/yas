@@ -46,6 +46,8 @@
         <httpclient5.version>5.6.4</httpclient5.version>
         <httpcore5.version>5.4.3</httpcore5.version>
         <yas.lz4.version>1.11.4</yas.lz4.version>
+        <yas.commons-beanutils.version>1.11.0</yas.commons-beanutils.version>
+        <yas.snappy-java.version>1.1.10.10</yas.snappy-java.version>
         <maven.compiler.source>25</maven.compiler.source>
         <maven.compiler.target>25</maven.compiler.target>
         <yas.version>1.0-SNAPSHOT</yas.version>
@@ -76,6 +78,16 @@
     </properties>
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>commons-beanutils</groupId>
+                <artifactId>commons-beanutils</artifactId>
+                <version>${yas.commons-beanutils.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.xerial.snappy</groupId>
+                <artifactId>snappy-java</artifactId>
+                <version>${yas.snappy-java.version}</version>
+            </dependency>
             <dependency>
                 <groupId>at.yawk.lz4</groupId>
                 <artifactId>lz4-java</artifactId>
