@@ -39,9 +39,8 @@ jobs:
         env:
           MODULE: ${{ inputs.module }}
         run: |
-          mvn -B -ntp clean verify \
-            -pl "$MODULE" \
-            -am
+          bash .github/scripts/maven-retry.sh \
+            -B -ntp clean verify -pl "$MODULE" -am
 
       - name: Enforce coverage quality gate
         env:

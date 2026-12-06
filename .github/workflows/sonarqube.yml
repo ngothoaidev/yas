@@ -49,7 +49,8 @@ jobs:
 
       - name: Build and test Maven reactor
         run: |
-          mvn -B -ntp clean install
+          bash .github/scripts/maven-retry.sh \
+            -B -ntp clean install
 
       - name: Analyze with SonarQube Cloud
         env:
