@@ -1,0 +1,106 @@
+name: Reusable Snyk Security Gate
+
+on:
+  workflow_call:
+    inputs:
+      target_environment:
+        required: true
+        type: string
+      mode:
+        required: true
+        type: string
+    secrets:
+      SNYK_TOKEN:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-scan:
+    name: Dependency Security Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Test security validator
+        run: python3 .github/scripts/test-check-security.py
+
+      - name: Setup Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install pinned Snyk CLI
+        run: npm install --global snyk@1.1309.1
+
+      - name: Verify environment
+        run: |
+          java -version
+          mvn --version
+          snyk --version
+
+      - name: Scan Maven dependencies
+        id: snyk-scan
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        run: |
+          if [[ -z "$SNYK_TOKEN" ]]; then
+            echo "::error::Missing SNYK_TOKEN"
+            exit 2
+          fi
+
+          rm -f snyk-report.json
+
+          rc=0
+
+          snyk test \
+            --maven-aggregate-project \
+            --severity-threshold=high \
+            --ignore-policy \
+            --remote-repo-url=https://github.com/ngothoaidev/yas \
+            --json-file-output=snyk-report.json || rc=$?
+
+          echo "exit_code=$rc" >> "$GITHUB_OUTPUT"
+
+          if [[ "$rc" != "0" && "$rc" != "1" ]]; then
+            echo "::error::Snyk scanner failed with exit $rc"
+            exit 2
+          fi
+
+          test -s snyk-report.json
+
+      - name: Enforce security policy
+        env:
+          TARGET_ENVIRONMENT: ${{ inputs.target_environment }}
+          SECURITY_MODE: ${{ inputs.mode }}
+          SCAN_EXIT_CODE: ${{ steps.snyk-scan.outputs.exit_code }}
+        run: |
+          python3 .github/scripts/check-security.py \
+            --report snyk-report.json \
+            --policy .github/config/security-policy.json \
+            --environment "$TARGET_ENVIRONMENT" \
+            --mode "$SECURITY_MODE" \
+            --scan-exit-code "$SCAN_EXIT_CODE"
+
+      - name: Upload Snyk report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: snyk-dependency-report
+          path: snyk-report.json
+          if-no-files-found: error
+          retention-days: 14

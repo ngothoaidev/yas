@@ -308,6 +308,32 @@ jobs:
   # JOB 6: FINAL PIPELINE GATE
   # ============================================================
 
+  snyk-security:
+    name: Snyk Security
+    if: >-
+      ${{
+        github.event_name != 'pull_request' ||
+        github.event.pull_request.head.repo.full_name == github.repository
+      }}
+    uses: ./.github/workflows/reusable-snyk.yml
+    with:
+      target_environment: >-
+        ${{
+          (github.event_name == 'workflow_dispatch' ||
+           github.ref == 'refs/heads/main' ||
+           github.base_ref == 'main')
+          && 'production' || 'development'
+        }}
+      mode: >-
+        ${{
+          (github.event_name == 'workflow_dispatch' ||
+           github.ref == 'refs/heads/main' ||
+           github.base_ref == 'main')
+          && 'strict' || 'progressive'
+        }}
+    secrets:
+      SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+
   pipeline-gate:
     name: Pipeline Gate
     runs-on: ubuntu-latest
@@ -316,6 +342,7 @@ jobs:
       - detect-changes
       - ci-gate
       - docker-build
+      - snyk-security
 
     if: ${{ always() }}
 
@@ -325,16 +352,23 @@ jobs:
           DETECT_RESULT: ${{ needs.detect-changes.result }}
           CI_RESULT: ${{ needs.ci-gate.result }}
           DOCKER_RESULT: ${{ needs.docker-build.result }}
+          SNYK_RESULT: ${{ needs.snyk-security.result }}
           HAS_DOCKER: ${{ needs.detect-changes.outputs.has_docker_changes }}
         run: |
           echo "Change detection: $DETECT_RESULT"
           echo "CI Gate:          $CI_RESULT"
           echo "Docker Build:     $DOCKER_RESULT"
+          echo "Snyk Security:    $SNYK_RESULT"
           echo "Docker changes:   $HAS_DOCKER"
 
           if [[ "$DETECT_RESULT" != "success" \
             || "$CI_RESULT" != "success" ]]; then
             echo "::error::Required CI jobs failed"
+            exit 1
+          fi
+
+          if [[ "$SNYK_RESULT" != "success" ]]; then
+            echo "::error::Snyk security gate did not pass"
             exit 1
           fi
 
