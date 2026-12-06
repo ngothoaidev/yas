@@ -27,7 +27,15 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
+
+      - name: Restore module-specific Maven cache
+        id: maven-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: yas-maven-v2-${{ runner.os }}-${{ runner.arch }}-java25-${{ inputs.module }}-${{ hashFiles('**/pom.xml', '.mvn/**') }}
+          restore-keys: |
+            yas-maven-v2-${{ runner.os }}-${{ runner.arch }}-java25-${{ inputs.module }}-
 
       - name: Verify environment
         run: |
