@@ -1,0 +1,99 @@
+name: Reusable Docker Build
+
+on:
+  workflow_call:
+    inputs:
+      module:
+        description: Docker-deployable Java module
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-image:
+    name: Build container image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download verified executable JAR
+        uses: actions/download-artifact@v4
+        with:
+          name: docker-artifact-${{ inputs.module }}
+          path: ${{ runner.temp }}/docker-artifact
+
+      - name: Verify artifact and prepare Docker context
+        env:
+          MODULE: ${{ inputs.module }}
+        run: |
+          python3 .github/scripts/prepare-docker-context.py \
+            --module "$MODULE" \
+            --artifact-dir "$RUNNER_TEMP/docker-artifact" \
+            --output "$RUNNER_TEMP/docker-context"
+
+      - name: Build Docker image
+        env:
+          MODULE: ${{ inputs.module }}
+        run: |
+          IMAGE="yas-$MODULE:sha-$GITHUB_SHA"
+
+          docker build \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --tag "$IMAGE" \
+            "$RUNNER_TEMP/docker-context"
+
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      - name: Verify container artifact integrity
+        run: |
+          EXPECTED=$(sha256sum \
+            "$RUNNER_TEMP/docker-artifact/app.jar" \
+            | awk '{print $1}')
+
+          ACTUAL=$(docker run --rm \
+            --entrypoint sha256sum \
+            "$IMAGE" /app.jar \
+            | awk '{print $1}')
+
+          echo "Expected: $EXPECTED"
+          echo "Actual:   $ACTUAL"
+
+          if [[ -z "$EXPECTED" || "$EXPECTED" != "$ACTUAL" ]]; then
+            echo "::error::Container artifact checksum mismatch"
+            exit 1
+          fi
+
+          echo "BUILD ONCE VERIFICATION: PASS"
+
+      - name: Inspect image
+        run: |
+          docker image inspect "$IMAGE"
+          docker history "$IMAGE"
+
+      - name: Docker build summary
+        env:
+          MODULE: ${{ inputs.module }}
+        run: |
+          SIZE=$(docker image inspect "$IMAGE" \
+            --format '{{.Size}}')
+
+          {
+            echo "## Docker Build Summary"
+            echo ""
+            echo "| Field | Value |"
+            echo "|---|---|"
+            echo "| Module | $MODULE |"
+            echo "| Image | $IMAGE |"
+            echo "| Commit | $GITHUB_SHA |"
+            echo "| Image size | $SIZE bytes |"
+            echo "| Artifact integrity | PASS |"
+            echo "| Registry publishing | Disabled |"
+          } >> "$GITHUB_STEP_SUMMARY"

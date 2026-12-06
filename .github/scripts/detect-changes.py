@@ -172,6 +172,25 @@ def main():
             files, modules, graph
         )
 
+    registry = json.loads(
+        (ROOT / ".github/config/docker-modules.json").read_text()
+    )
+
+    deployable = set(registry["java_modules"])
+    excluded = set(registry["excluded_java_modules"])
+
+    if deployable & excluded:
+        raise ValueError("Overlapping Docker module registry")
+
+    if set(modules) != deployable | excluded:
+        raise ValueError("Docker registry does not match Maven reactor")
+
+    docker_affected = sorted(set(affected) & deployable)
+
+    docker_matrix = {
+        "module": docker_affected
+    }
+
     matrix = {
         "module": affected
     }
@@ -179,7 +198,10 @@ def main():
     result = {
         "matrix": matrix,
         "has_changes": bool(affected),
-        "count": len(affected)
+        "count": len(affected),
+        "docker_matrix": docker_matrix,
+        "has_docker_changes": bool(docker_affected),
+        "docker_count": len(docker_affected)
     }
 
     print(json.dumps(result, indent=2))
@@ -198,6 +220,18 @@ def main():
 
             file.write(
                 f"count={len(affected)}\n"
+            )
+
+            file.write(
+                f"docker_matrix={json.dumps(docker_matrix)}\n"
+            )
+
+            file.write(
+                f"has_docker_changes={str(bool(docker_affected)).lower()}\n"
+            )
+
+            file.write(
+                f"docker_count={len(docker_affected)}\n"
             )
 
 

@@ -36,6 +36,9 @@ jobs:
       matrix: ${{ steps.detect.outputs.matrix }}
       has_changes: ${{ steps.detect.outputs.has_changes }}
       count: ${{ steps.detect.outputs.count }}
+      docker_matrix: ${{ steps.detect.outputs.docker_matrix }}
+      has_docker_changes: ${{ steps.detect.outputs.has_docker_changes }}
+      docker_count: ${{ steps.detect.outputs.docker_count }}
 
     steps:
       - name: Checkout repository
@@ -89,11 +92,13 @@ jobs:
           MATRIX: ${{ steps.detect.outputs.matrix }}
           COUNT: ${{ steps.detect.outputs.count }}
         run: |
-          echo "## Selective CI Summary" >> "$GITHUB_STEP_SUMMARY"
-          echo "Affected modules: $COUNT" >> "$GITHUB_STEP_SUMMARY"
-          echo '```json' >> "$GITHUB_STEP_SUMMARY"
-          echo "$MATRIX" >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "## Selective CI Summary"
+            echo "Affected modules: $COUNT"
+            echo '```json'
+            echo "$MATRIX"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # ============================================================
   # JOB 2: GITLEAKS SECRET SCANNING
@@ -272,3 +277,78 @@ jobs:
             echo "| Affected Modules | $MODULE_COUNT |"
           } >> "$GITHUB_STEP_SUMMARY"
 
+  # ============================================================
+  # JOB 5: DEPENDENCY-AWARE DOCKER BUILD
+  # ============================================================
+
+  docker-build:
+    name: Docker Build (${{ matrix.module }})
+
+    needs:
+      - detect-changes
+      - ci-gate
+
+    if: >-
+      ${{
+        needs.ci-gate.result == 'success' &&
+        needs.detect-changes.outputs.has_docker_changes == 'true'
+      }}
+
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.detect-changes.outputs.docker_matrix) }}
+
+    uses: ./.github/workflows/reusable-docker-build.yml
+
+    with:
+      module: ${{ matrix.module }}
+
+  # ============================================================
+  # JOB 6: FINAL PIPELINE GATE
+  # ============================================================
+
+  pipeline-gate:
+    name: Pipeline Gate
+    runs-on: ubuntu-latest
+
+    needs:
+      - detect-changes
+      - ci-gate
+      - docker-build
+
+    if: ${{ always() }}
+
+    steps:
+      - name: Validate pipeline results
+        env:
+          DETECT_RESULT: ${{ needs.detect-changes.result }}
+          CI_RESULT: ${{ needs.ci-gate.result }}
+          DOCKER_RESULT: ${{ needs.docker-build.result }}
+          HAS_DOCKER: ${{ needs.detect-changes.outputs.has_docker_changes }}
+        run: |
+          echo "Change detection: $DETECT_RESULT"
+          echo "CI Gate:          $CI_RESULT"
+          echo "Docker Build:     $DOCKER_RESULT"
+          echo "Docker changes:   $HAS_DOCKER"
+
+          if [[ "$DETECT_RESULT" != "success" \
+            || "$CI_RESULT" != "success" ]]; then
+            echo "::error::Required CI jobs failed"
+            exit 1
+          fi
+
+          if [[ "$HAS_DOCKER" == "true" \
+            && "$DOCKER_RESULT" == "success" ]]; then
+            echo "PIPELINE GATE: PASS"
+            exit 0
+          fi
+
+          if [[ "$HAS_DOCKER" == "false" \
+            && "$DOCKER_RESULT" == "skipped" ]]; then
+            echo "PIPELINE GATE: PASS - No Docker changes"
+            exit 0
+          fi
+
+          echo "::error::Docker pipeline validation failed"
+          exit 1
