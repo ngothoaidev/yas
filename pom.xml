@@ -41,7 +41,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <java.version>25</java.version>
         <postgresql.version>42.7.15</postgresql.version>
-        <yas.bouncycastle.version>1.85</yas.bouncycastle.version>
+        <yas.bouncycastle.version>1.86</yas.bouncycastle.version>
         <kafka.version>4.2.2</kafka.version>
         <httpclient5.version>5.6.4</httpclient5.version>
         <httpcore5.version>5.4.3</httpcore5.version>
@@ -62,9 +62,7 @@
         <opentelemetry-semconv.version>1.37.0</opentelemetry-semconv.version>
         <spring-cloud.version>2025.1.1</spring-cloud.version>
         <springdoc-openapi-starter-webmvc-ui.version>3.0.1</springdoc-openapi-starter-webmvc-ui.version>
-        <keycloak-spring-security-adapter.version>25.0.3</keycloak-spring-security-adapter.version>
         <org.keycloak.version>26.0.1</org.keycloak.version>
-        <keycloak-spring-boot-starter.version>25.0.3</keycloak-spring-boot-starter.version>
         <commons-validator.version>1.9.0</commons-validator.version>
         <org.elasticsearch.version>9.2.3</org.elasticsearch.version>
         <paypal-checkout-sdk.version>2.0.0</paypal-checkout-sdk.version>
@@ -136,16 +134,6 @@
                 <groupId>org.springdoc</groupId>
                 <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
                 <version>${springdoc-openapi-starter-webmvc-ui.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.keycloak</groupId>
-                <artifactId>keycloak-spring-security-adapter</artifactId>
-                <version>${keycloak-spring-security-adapter.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.keycloak</groupId>
-                <artifactId>keycloak-spring-boot-starter</artifactId>
-                <version>${keycloak-spring-boot-starter.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.keycloak</groupId>
