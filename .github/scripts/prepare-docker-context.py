@@ -86,6 +86,19 @@ def main():
     source = Path(module, "Dockerfile")
     dockerfile = source.read_text()
 
+    base_image = "FROM eclipse-temurin:25-jre-alpine"
+
+    require(
+        dockerfile.splitlines()[0] == base_image,
+        f"Unexpected Docker base image for {module}"
+    )
+
+    dockerfile = dockerfile.replace(
+        base_image,
+        base_image + "\nRUN apk upgrade --no-cache",
+        1
+    )
+
     dockerfile, count = re.subn(
         r"(?m)^COPY[ \t]+target/\S+\.jar[ \t]+/?app\.jar[ \t]*$",
         "COPY app.jar /app.jar",
