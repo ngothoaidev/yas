@@ -43,6 +43,13 @@ jobs:
             -pl "$MODULE" \
             -am
 
+      - name: Enforce coverage quality gate
+        env:
+          MODULE: ${{ inputs.module }}
+        run: |
+          python3 .github/scripts/check-coverage.py \
+            --module "$MODULE"
+
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4
