@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "java_modules": [
+    "backoffice-bff",
+    "cart",
+    "customer",
+    "inventory",
+    "location",
+    "media",
+    "order",
+    "payment",
+    "product",
+    "promotion",
+    "rating",
+    "recommendation",
+    "sampledata",
+    "search",
+    "storefront-bff",
+    "tax",
+    "webhook"
+  ],
+  "excluded_java_modules": {
+    "common-library": "Shared library",
+    "payment-paypal": "Payment provider library",
+    "delivery": "No verified executable application image"
+  },
+  "frontend_modules": [
+    "backoffice",
+    "storefront"
+  ]
+}

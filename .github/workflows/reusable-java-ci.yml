@@ -49,6 +49,49 @@ jobs:
           python3 .github/scripts/check-coverage.py \
             --module "$MODULE"
 
+      - name: Check Docker eligibility
+        id: docker-eligibility
+        env:
+          MODULE: ${{ inputs.module }}
+        run: |
+          python3 - <<'PYTHON'
+          import json
+          import os
+          from pathlib import Path
+
+          registry = json.loads(
+              Path(".github/config/docker-modules.json").read_text()
+          )
+
+          module = os.environ["MODULE"]
+          eligible = module in registry["java_modules"]
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write(f"eligible={str(eligible).lower()}\n")
+
+          print(f"Docker eligibility: {module} = {eligible}")
+          PYTHON
+
+      - name: Prepare Docker artifact
+        if: steps.docker-eligibility.outputs.eligible == 'true'
+        env:
+          MODULE: ${{ inputs.module }}
+        run: |
+          python3 .github/scripts/prepare-docker-artifact.py \
+            --module "$MODULE" \
+            --output .docker-artifacts
+
+      - name: Upload executable JAR
+        if: steps.docker-eligibility.outputs.eligible == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-artifact-${{ inputs.module }}
+          path: .docker-artifacts/${{ inputs.module }}/
+          if-no-files-found: error
+          include-hidden-files: true
+          compression-level: 0
+          retention-days: 7
+
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4

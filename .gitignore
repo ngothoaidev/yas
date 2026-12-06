@@ -29,3 +29,10 @@ hs_err_pid*
 .settings*
 .vscode
 *.iml
+
+# Generated Docker artifacts
+/.docker-artifacts/
+
+# Python generated files
+__pycache__/
+*.pyc
