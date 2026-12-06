@@ -14,7 +14,6 @@
     "backoffice-bff": "No existing tests or JaCoCo configuration",
     "storefront-bff": "No existing tests",
     "delivery": "No existing tests or JaCoCo configuration",
-    "recommendation": "JaCoCo plugin not activated",
     "sampledata": "No existing tests"
   }
 }
