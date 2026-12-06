@@ -48,6 +48,7 @@
         <yas.lz4.version>1.11.4</yas.lz4.version>
         <yas.commons-beanutils.version>1.11.0</yas.commons-beanutils.version>
         <yas.snappy-java.version>1.1.10.10</yas.snappy-java.version>
+        <yas.commons-io.version>2.22.0</yas.commons-io.version>
         <maven.compiler.source>25</maven.compiler.source>
         <maven.compiler.target>25</maven.compiler.target>
         <yas.version>1.0-SNAPSHOT</yas.version>
@@ -78,6 +79,11 @@
     </properties>
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>commons-io</groupId>
+                <artifactId>commons-io</artifactId>
+                <version>${yas.commons-io.version}</version>
+            </dependency>
             <dependency>
                 <groupId>commons-beanutils</groupId>
                 <artifactId>commons-beanutils</artifactId>
