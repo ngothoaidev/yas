@@ -1,0 +1,148 @@
+
+name: Selective CI
+
+on:
+  pull_request:
+    branches:
+      - main
+      - develop
+
+  push:
+    branches:
+      - main
+      - develop
+      - 'feature/**'
+      - 'fix/**'
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: selective-ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  detect-changes:
+    name: Detect Changes
+    runs-on: ubuntu-latest
+
+    outputs:
+      matrix: ${{ steps.detect.outputs.matrix }}
+      has_changes: ${{ steps.detect.outputs.has_changes }}
+      count: ${{ steps.detect.outputs.count }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect affected modules
+        id: detect
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_HEAD: ${{ github.sha }}
+        run: |
+          SCRIPT=".github/scripts/detect-changes.py"
+
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+
+            python3 "$SCRIPT" --all --github-output
+
+          elif [[ "$EVENT_NAME" == "pull_request" ]]; then
+
+            BASE=$(git merge-base "$PR_BASE" "$PR_HEAD")
+
+            python3 "$SCRIPT" \
+              --base "$BASE" \
+              --head "$PR_HEAD" \
+              --github-output
+
+          elif [[ -z "$PUSH_BEFORE" ]] \
+            || [[ "$PUSH_BEFORE" =~ ^0+$ ]] \
+            || ! git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+
+            python3 "$SCRIPT" --all --github-output
+
+          else
+
+            python3 "$SCRIPT" \
+              --base "$PUSH_BEFORE" \
+              --head "$PUSH_HEAD" \
+              --github-output
+
+          fi
+
+      - name: Change detection summary
+        env:
+          MATRIX: ${{ steps.detect.outputs.matrix }}
+          COUNT: ${{ steps.detect.outputs.count }}
+        run: |
+          echo "## Selective CI Summary" >> "$GITHUB_STEP_SUMMARY"
+          echo "Affected modules: $COUNT" >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          echo "$MATRIX" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+  java-ci:
+    name: Java CI (${{ matrix.module }})
+
+    needs: detect-changes
+
+    if: ${{ needs.detect-changes.outputs.has_changes == 'true' }}
+
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.detect-changes.outputs.matrix) }}
+
+    uses: ./.github/workflows/reusable-java-ci.yml
+
+    with:
+      module: ${{ matrix.module }}
+
+  ci-gate:
+    name: CI Gate
+
+    runs-on: ubuntu-latest
+
+    needs:
+      - detect-changes
+      - java-ci
+
+    if: ${{ always() }}
+
+    steps:
+      - name: Validate CI results
+        env:
+          DETECT_RESULT: ${{ needs.detect-changes.result }}
+          BUILD_RESULT: ${{ needs.java-ci.result }}
+          HAS_CHANGES: ${{ needs.detect-changes.outputs.has_changes }}
+        run: |
+          echo "Change detection: $DETECT_RESULT"
+          echo "Java CI: $BUILD_RESULT"
+          echo "Has changes: $HAS_CHANGES"
+
+          if [[ "$DETECT_RESULT" != "success" ]]; then
+            echo "Change detection failed."
+            exit 1
+          fi
+
+          if [[ "$HAS_CHANGES" == "true" && "$BUILD_RESULT" == "success" ]]; then
+            echo "All required Java CI jobs passed."
+            exit 0
+          fi
+
+          if [[ "$HAS_CHANGES" == "false" && "$BUILD_RESULT" == "skipped" ]]; then
+            echo "No affected Java modules."
+            exit 0
+          fi
+
+          echo "CI validation failed."
+          exit 1

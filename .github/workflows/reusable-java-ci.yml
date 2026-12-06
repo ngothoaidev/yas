@@ -1,0 +1,65 @@
+
+name: Reusable Java CI
+
+on:
+  workflow_call:
+    inputs:
+      module:
+        description: Maven module to build and test
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Verify environment
+        run: |
+          java -version
+          mvn --version
+          docker --version
+
+      - name: Build and test module
+        env:
+          MODULE: ${{ inputs.module }}
+        run: |
+          mvn -B -ntp clean verify \
+            -pl "$MODULE" \
+            -am
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports-${{ inputs.module }}
+          path: |
+            ${{ inputs.module }}/target/surefire-reports/
+            ${{ inputs.module }}/target/failsafe-reports/
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ inputs.module }}
+          path: |
+            ${{ inputs.module }}/target/site/jacoco/
+          if-no-files-found: warn
+          retention-days: 7
