@@ -347,6 +347,14 @@ jobs:
     if: ${{ always() }}
 
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Test pipeline gate
+        run: python3 .github/scripts/test-pipeline-gate.py
+
       - name: Validate pipeline results
         env:
           DETECT_RESULT: ${{ needs.detect-changes.result }}
@@ -354,35 +362,4 @@ jobs:
           DOCKER_RESULT: ${{ needs.docker-build.result }}
           SNYK_RESULT: ${{ needs.snyk-security.result }}
           HAS_DOCKER: ${{ needs.detect-changes.outputs.has_docker_changes }}
-        run: |
-          echo "Change detection: $DETECT_RESULT"
-          echo "CI Gate:          $CI_RESULT"
-          echo "Docker Build:     $DOCKER_RESULT"
-          echo "Snyk Security:    $SNYK_RESULT"
-          echo "Docker changes:   $HAS_DOCKER"
-
-          if [[ "$DETECT_RESULT" != "success" \
-            || "$CI_RESULT" != "success" ]]; then
-            echo "::error::Required CI jobs failed"
-            exit 1
-          fi
-
-          if [[ "$SNYK_RESULT" != "success" ]]; then
-            echo "::error::Snyk security gate did not pass"
-            exit 1
-          fi
-
-          if [[ "$HAS_DOCKER" == "true" \
-            && "$DOCKER_RESULT" == "success" ]]; then
-            echo "PIPELINE GATE: PASS"
-            exit 0
-          fi
-
-          if [[ "$HAS_DOCKER" == "false" \
-            && "$DOCKER_RESULT" == "skipped" ]]; then
-            echo "PIPELINE GATE: PASS - No Docker changes"
-            exit 0
-          fi
-
-          echo "::error::Docker pipeline validation failed"
-          exit 1
+        run: bash .github/scripts/check-pipeline-gate.sh
