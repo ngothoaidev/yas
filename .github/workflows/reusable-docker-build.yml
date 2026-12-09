@@ -80,6 +80,10 @@ jobs:
           docker save "$IMAGE" \
             -o "$RUNNER_TEMP/trivy-scan/image.tar"
 
+          sha256sum "$RUNNER_TEMP/trivy-scan/image.tar" \
+            | awk '{print $1}' \
+            > "$RUNNER_TEMP/trivy-scan/image.sha256"
+
       - name: Restore Trivy database cache
         uses: actions/cache@v4
         with:
@@ -122,10 +126,32 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Prepare verified image artifact
+        if: ${{ success() && github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') && github.ref_protected }}
+        env:
+          MODULE: ${{ inputs.module }}
+        run: |
+          python3 .github/scripts/prepare-image-artifact.py \
+            --module "$MODULE" \
+            --image "$IMAGE" \
+            --scan-dir "$RUNNER_TEMP/trivy-scan" \
+            --output "$RUNNER_TEMP/container-image"
+
+      - name: Upload verified image artifact
+        if: ${{ success() && github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') && github.ref_protected }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: container-image-${{ inputs.module }}
+          path: ${{ runner.temp }}/container-image/
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 2
+          overwrite: true
+
       - name: Remove exported image archive
         if: always()
         run: |
-          rm -f "$RUNNER_TEMP/trivy-scan/image.tar"
+          rm -rf "$RUNNER_TEMP/trivy-scan" "$RUNNER_TEMP/container-image"
 
       - name: Inspect image
         run: |
