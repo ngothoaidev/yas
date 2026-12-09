@@ -198,6 +198,26 @@ jobs:
   # JOB 4: AGGREGATED CI QUALITY GATE
   # ============================================================
 
+  policy-regression:
+    name: Security Policy Regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify security policy regression
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: bash .github/scripts/verify-policy-regression.sh
+
   ci-gate:
     name: CI Gate
     runs-on: ubuntu-latest
@@ -206,6 +226,7 @@ jobs:
       - detect-changes
       - java-ci
       - secret-scan
+      - policy-regression
 
     if: ${{ always() }}
 
@@ -216,6 +237,7 @@ jobs:
           DETECT_RESULT: ${{ needs.detect-changes.result }}
           BUILD_RESULT: ${{ needs.java-ci.result }}
           SECURITY_RESULT: ${{ needs.secret-scan.result }}
+          POLICY_RESULT: ${{ needs.policy-regression.result }}
           HAS_CHANGES: ${{ needs.detect-changes.outputs.has_changes }}
         run: |
           echo "========================================"
@@ -236,6 +258,13 @@ jobs:
 
           if [[ "$SECURITY_RESULT" != "success" ]]; then
             echo "FAIL: Security scan failed."
+            exit 1
+          fi
+
+          echo "Policy regression: $POLICY_RESULT"
+
+          if [[ "$POLICY_RESULT" != "success" ]]; then
+            echo "::error::Security policy regression check failed"
             exit 1
           fi
 
