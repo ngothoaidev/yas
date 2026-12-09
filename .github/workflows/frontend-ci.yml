@@ -5,21 +5,11 @@ on:
     branches:
       - main
       - develop
-    paths:
-      - 'backoffice/**'
-      - 'storefront/**'
-      - '.github/**'
 
   push:
     branches:
       - main
       - develop
-      - 'feature/**'
-      - 'fix/**'
-    paths:
-      - 'backoffice/**'
-      - 'storefront/**'
-      - '.github/**'
 
   workflow_dispatch:
 
