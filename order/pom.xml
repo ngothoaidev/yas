@@ -12,9 +12,6 @@
     <name>order</name>
     <description>Order Service for yas project</description>
     <properties>
-        <sonar.organization>nashtech-garage</sonar.organization>
-        <sonar.host.url>https://sonarcloud.io</sonar.host.url>
-        <sonar.projectKey>nashtech-garage_yas-order</sonar.projectKey>
     </properties>
     <dependencies>
         <dependency>
@@ -63,10 +60,6 @@
             <classifier>tests</classifier>
             <type>test-jar</type>
             <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.keycloak</groupId>
-            <artifactId>keycloak-spring-security-adapter</artifactId>
         </dependency>
     </dependencies>
     <build>

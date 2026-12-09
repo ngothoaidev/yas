@@ -1,0 +1,20 @@
+# CI/CD and security infrastructure
+/.github/ @ngothoaidev
+
+# Secret scanning configuration
+/gitleaks.toml @ngothoaidev
+/.snyk @ngothoaidev
+
+# Maven dependency and build configuration
+/pom.xml @ngothoaidev
+**/pom.xml @ngothoaidev
+/.mvn/ @ngothoaidev
+/mvnw @ngothoaidev
+/mvnw.cmd @ngothoaidev
+
+# Container build and deployment configuration
+**/Dockerfile @ngothoaidev
+**/Dockerfile.* @ngothoaidev
+/docker-compose*.yml @ngothoaidev
+/docker-compose*.yaml @ngothoaidev
+/charts/ @ngothoaidev

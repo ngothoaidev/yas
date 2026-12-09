@@ -1,0 +1,429 @@
+
+name: Selective CI
+
+on:
+  pull_request:
+    branches:
+      - main
+      - develop
+
+  push:
+    branches:
+      - main
+      - develop
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: selective-ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ============================================================
+  # JOB 1: DEPENDENCY-AWARE CHANGE DETECTION
+  # ============================================================
+
+  detect-changes:
+    name: Detect Changes
+    runs-on: ubuntu-latest
+
+    outputs:
+      matrix: ${{ steps.detect.outputs.matrix }}
+      has_changes: ${{ steps.detect.outputs.has_changes }}
+      count: ${{ steps.detect.outputs.count }}
+      docker_matrix: ${{ steps.detect.outputs.docker_matrix }}
+      has_docker_changes: ${{ steps.detect.outputs.has_docker_changes }}
+      docker_count: ${{ steps.detect.outputs.docker_count }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Detect affected modules
+        id: detect
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_HEAD: ${{ github.sha }}
+        run: |
+          SCRIPT=".github/scripts/detect-changes.py"
+
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+
+            python3 "$SCRIPT" --all --github-output
+
+          elif [[ "$EVENT_NAME" == "pull_request" ]]; then
+
+            BASE=$(git merge-base "$PR_BASE" "$PR_HEAD")
+
+            python3 "$SCRIPT" \
+              --base "$BASE" \
+              --head "$PR_HEAD" \
+              --github-output
+
+          elif [[ -z "$PUSH_BEFORE" ]] \
+            || [[ "$PUSH_BEFORE" =~ ^0+$ ]] \
+            || ! git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+
+            python3 "$SCRIPT" --all --github-output
+
+          else
+
+            python3 "$SCRIPT" \
+              --base "$PUSH_BEFORE" \
+              --head "$PUSH_HEAD" \
+              --github-output
+
+          fi
+
+      - name: Change detection summary
+        env:
+          MATRIX: ${{ steps.detect.outputs.matrix }}
+          COUNT: ${{ steps.detect.outputs.count }}
+        run: |
+          {
+            echo "## Selective CI Summary"
+            echo "Affected modules: $COUNT"
+            echo '```json'
+            echo "$MATRIX"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # ============================================================
+  # JOB 2: GITLEAKS SECRET SCANNING
+  # ============================================================
+
+  secret-scan:
+    name: Gitleaks Secret Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Pull Gitleaks Docker image
+        run: |
+          docker pull zricethezav/gitleaks:v8.18.4
+
+      - name: Scan repository for secrets
+        run: |
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            -v "$GITHUB_WORKSPACE:/work:ro" \
+            -w /work \
+            zricethezav/gitleaks:v8.18.4 \
+            detect \
+            --source=. \
+            --config=gitleaks.toml \
+            --no-git \
+            --redact
+
+      - name: Scan changed commits
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_HEAD: ${{ github.sha }}
+        run: |
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+
+            BASE=$(git merge-base "$PR_BASE" "$PR_HEAD")
+            RANGE="$BASE..$PR_HEAD"
+
+          elif [[ "$EVENT_NAME" == "push" ]] \
+            && [[ -n "$PUSH_BEFORE" ]] \
+            && [[ ! "$PUSH_BEFORE" =~ ^0+$ ]] \
+            && git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+
+            RANGE="$PUSH_BEFORE..$PUSH_HEAD"
+
+          else
+
+            RANGE="HEAD"
+
+          fi
+
+          echo "Scanning commit range: $RANGE"
+
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            -v "$GITHUB_WORKSPACE:/work:ro" \
+            -w /work \
+            zricethezav/gitleaks:v8.18.4 \
+            detect \
+            --source=. \
+            --config=gitleaks.toml \
+            --log-opts="$RANGE" \
+            --redact
+
+  # ============================================================
+  # JOB 3: DYNAMIC MATRIX JAVA CI
+  # ============================================================
+
+  java-ci:
+    name: Java CI (${{ matrix.module }})
+
+    needs: detect-changes
+
+    if: ${{ needs.detect-changes.outputs.has_changes == 'true' }}
+
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.detect-changes.outputs.matrix) }}
+
+    uses: ./.github/workflows/reusable-java-ci.yml
+
+    with:
+      module: ${{ matrix.module }}
+
+  # ============================================================
+  # JOB 4: AGGREGATED CI QUALITY GATE
+  # ============================================================
+
+  policy-regression:
+    name: Security Policy Regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify security policy regression
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: bash .github/scripts/verify-policy-regression.sh
+
+  ci-gate:
+    name: CI Gate
+    runs-on: ubuntu-latest
+
+    needs:
+      - detect-changes
+      - java-ci
+      - secret-scan
+      - policy-regression
+
+    if: ${{ always() }}
+
+    steps:
+      - name: Validate CI results
+        shell: bash
+        env:
+          DETECT_RESULT: ${{ needs.detect-changes.result }}
+          BUILD_RESULT: ${{ needs.java-ci.result }}
+          SECURITY_RESULT: ${{ needs.secret-scan.result }}
+          POLICY_RESULT: ${{ needs.policy-regression.result }}
+          HAS_CHANGES: ${{ needs.detect-changes.outputs.has_changes }}
+        run: |
+          echo "========================================"
+          echo "          CI VALIDATION RESULTS"
+          echo "========================================"
+
+          echo "Change detection: $DETECT_RESULT"
+          echo "Java CI:          $BUILD_RESULT"
+          echo "Secret scan:      $SECURITY_RESULT"
+          echo "Has changes:      $HAS_CHANGES"
+
+          echo "========================================"
+
+          if [[ "$DETECT_RESULT" != "success" ]]; then
+            echo "FAIL: Change detection failed."
+            exit 1
+          fi
+
+          if [[ "$SECURITY_RESULT" != "success" ]]; then
+            echo "FAIL: Security scan failed."
+            exit 1
+          fi
+
+          echo "Policy regression: $POLICY_RESULT"
+
+          if [[ "$POLICY_RESULT" != "success" ]]; then
+            echo "::error::Security policy regression check failed"
+            exit 1
+          fi
+
+          if [[ "$HAS_CHANGES" == "true" \
+            && "$BUILD_RESULT" == "success" ]]; then
+
+            echo "PASS: All required CI and security jobs passed."
+            exit 0
+
+          fi
+
+          if [[ "$HAS_CHANGES" == "false" \
+            && "$BUILD_RESULT" == "skipped" ]]; then
+
+            echo "PASS: No affected Java modules. Security scan passed."
+            exit 0
+
+          fi
+
+          echo "FAIL: CI validation failed."
+          exit 1
+
+      - name: Pipeline summary
+        if: always()
+        env:
+          DETECT_RESULT: ${{ needs.detect-changes.result }}
+          BUILD_RESULT: ${{ needs.java-ci.result }}
+          SECURITY_RESULT: ${{ needs.secret-scan.result }}
+          MODULE_COUNT: ${{ needs.detect-changes.outputs.count }}
+        run: |
+          {
+            echo "## CI Pipeline Summary"
+            echo ""
+            echo "| Component | Result |"
+            echo "|-----------|--------|"
+            echo "| Change Detection | $DETECT_RESULT |"
+            echo "| Java CI | $BUILD_RESULT |"
+            echo "| Gitleaks Secret Scan | $SECURITY_RESULT |"
+            echo "| Affected Modules | $MODULE_COUNT |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # ============================================================
+  # JOB 5: DEPENDENCY-AWARE DOCKER BUILD
+  # ============================================================
+
+  docker-build:
+    name: Docker Build (${{ matrix.module }})
+
+    needs:
+      - detect-changes
+      - ci-gate
+
+    if: >-
+      ${{
+        needs.ci-gate.result == 'success' &&
+        needs.detect-changes.outputs.has_docker_changes == 'true'
+      }}
+
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.detect-changes.outputs.docker_matrix) }}
+
+    uses: ./.github/workflows/reusable-docker-build.yml
+
+    with:
+      module: ${{ matrix.module }}
+
+  # ============================================================
+  # JOB 6: FINAL PIPELINE GATE
+  # ============================================================
+
+  snyk-security:
+    name: Snyk Security
+    if: >-
+      ${{
+        github.event_name != 'pull_request' ||
+        github.event.pull_request.head.repo.full_name == github.repository
+      }}
+    uses: ./.github/workflows/reusable-snyk.yml
+    with:
+      target_environment: >-
+        ${{
+          (github.event_name == 'workflow_dispatch' ||
+           github.ref == 'refs/heads/main' ||
+           github.base_ref == 'main')
+          && 'production' || 'development'
+        }}
+      mode: >-
+        ${{
+          (github.event_name == 'workflow_dispatch' ||
+           github.ref == 'refs/heads/main' ||
+           github.base_ref == 'main')
+          && 'strict' || 'progressive'
+        }}
+    secrets:
+      SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+
+  pipeline-gate:
+    name: Pipeline Gate
+    runs-on: ubuntu-latest
+
+    needs:
+      - detect-changes
+      - ci-gate
+      - docker-build
+      - snyk-security
+
+    if: ${{ always() }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Test pipeline gate
+        run: python3 .github/scripts/test-pipeline-gate.py
+
+      - name: Validate pipeline results
+        env:
+          DETECT_RESULT: ${{ needs.detect-changes.result }}
+          CI_RESULT: ${{ needs.ci-gate.result }}
+          DOCKER_RESULT: ${{ needs.docker-build.result }}
+          SNYK_RESULT: ${{ needs.snyk-security.result }}
+          HAS_DOCKER: ${{ needs.detect-changes.outputs.has_docker_changes }}
+        run: bash .github/scripts/check-pipeline-gate.sh
+
+  # ============================================================
+  # JOB 7: AUTHORIZED GHCR PUBLISHING
+  # ============================================================
+
+  ghcr-publish:
+    name: GHCR Publish (${{ matrix.module }})
+
+    needs:
+      - detect-changes
+      - pipeline-gate
+
+    if: >-
+      ${{
+        needs.pipeline-gate.result == 'success' &&
+        needs.detect-changes.result == 'success' &&
+        needs.detect-changes.outputs.has_docker_changes == 'true' &&
+        github.repository == 'ngothoaidev/yas' &&
+        github.event_name == 'push' &&
+        github.ref_protected &&
+        (github.ref == 'refs/heads/main' ||
+         github.ref == 'refs/heads/develop')
+      }}
+
+    permissions:
+      contents: read
+      packages: write
+
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.detect-changes.outputs.docker_matrix) }}
+
+    uses: ./.github/workflows/reusable-ghcr-publish.yml
+
+    with:
+      module: ${{ matrix.module }}

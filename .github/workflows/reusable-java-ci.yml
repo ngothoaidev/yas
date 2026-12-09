@@ -1,0 +1,122 @@
+
+name: Reusable Java CI
+
+on:
+  workflow_call:
+    inputs:
+      module:
+        description: Maven module to build and test
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Restore module-specific Maven cache
+        id: maven-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: yas-maven-v2-${{ runner.os }}-${{ runner.arch }}-java25-${{ inputs.module }}-${{ hashFiles('**/pom.xml', '.mvn/**') }}
+          restore-keys: |
+            yas-maven-v2-${{ runner.os }}-${{ runner.arch }}-java25-${{ inputs.module }}-
+
+      - name: Verify environment
+        run: |
+          java -version
+          mvn --version
+          docker --version
+
+      - name: Build and test module
+        env:
+          MODULE: ${{ inputs.module }}
+        run: |
+          bash .github/scripts/maven-retry.sh \
+            -B -ntp clean verify -pl "$MODULE" -am
+
+      - name: Enforce coverage quality gate
+        env:
+          MODULE: ${{ inputs.module }}
+        run: |
+          python3 .github/scripts/check-coverage.py \
+            --module "$MODULE"
+
+      - name: Check Docker eligibility
+        id: docker-eligibility
+        env:
+          MODULE: ${{ inputs.module }}
+        run: |
+          python3 - <<'PYTHON'
+          import json
+          import os
+          from pathlib import Path
+
+          registry = json.loads(
+              Path(".github/config/docker-modules.json").read_text()
+          )
+
+          module = os.environ["MODULE"]
+          eligible = module in registry["java_modules"]
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write(f"eligible={str(eligible).lower()}\n")
+
+          print(f"Docker eligibility: {module} = {eligible}")
+          PYTHON
+
+      - name: Prepare Docker artifact
+        if: steps.docker-eligibility.outputs.eligible == 'true'
+        env:
+          MODULE: ${{ inputs.module }}
+        run: |
+          python3 .github/scripts/prepare-docker-artifact.py \
+            --module "$MODULE" \
+            --output .docker-artifacts
+
+      - name: Upload executable JAR
+        if: steps.docker-eligibility.outputs.eligible == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-artifact-${{ inputs.module }}
+          path: .docker-artifacts/${{ inputs.module }}/
+          if-no-files-found: error
+          include-hidden-files: true
+          compression-level: 0
+          retention-days: 7
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports-${{ inputs.module }}
+          path: |
+            ${{ inputs.module }}/target/surefire-reports/
+            ${{ inputs.module }}/target/failsafe-reports/
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ inputs.module }}
+          path: |
+            ${{ inputs.module }}/target/site/jacoco/
+          if-no-files-found: warn
+          retention-days: 7

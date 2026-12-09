@@ -1,0 +1,179 @@
+name: Reusable Docker Build
+
+on:
+  workflow_call:
+    inputs:
+      module:
+        description: Docker-deployable Java module
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-image:
+    name: Build container image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download verified executable JAR
+        uses: actions/download-artifact@v4
+        with:
+          name: docker-artifact-${{ inputs.module }}
+          path: ${{ runner.temp }}/docker-artifact
+
+      - name: Verify artifact and prepare Docker context
+        env:
+          MODULE: ${{ inputs.module }}
+        run: |
+          python3 .github/scripts/prepare-docker-context.py \
+            --module "$MODULE" \
+            --artifact-dir "$RUNNER_TEMP/docker-artifact" \
+            --output "$RUNNER_TEMP/docker-context"
+
+      - name: Build Docker image
+        env:
+          MODULE: ${{ inputs.module }}
+        run: |
+          IMAGE="yas-$MODULE:sha-$GITHUB_SHA"
+
+          docker build --pull \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --tag "$IMAGE" \
+            "$RUNNER_TEMP/docker-context"
+
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      - name: Verify container artifact integrity
+        run: |
+          EXPECTED=$(sha256sum \
+            "$RUNNER_TEMP/docker-artifact/app.jar" \
+            | awk '{print $1}')
+
+          ACTUAL=$(docker run --rm \
+            --entrypoint sha256sum \
+            "$IMAGE" /app.jar \
+            | awk '{print $1}')
+
+          echo "Expected: $EXPECTED"
+          echo "Actual:   $ACTUAL"
+
+          if [[ -z "$EXPECTED" || "$EXPECTED" != "$ACTUAL" ]]; then
+            echo "::error::Container artifact checksum mismatch"
+            exit 1
+          fi
+
+          echo "BUILD ONCE VERIFICATION: PASS"
+
+      - name: Export image for security scanning
+        run: |
+          mkdir -p "$RUNNER_TEMP/trivy-scan"
+
+          docker save "$IMAGE" \
+            -o "$RUNNER_TEMP/trivy-scan/image.tar"
+
+          sha256sum "$RUNNER_TEMP/trivy-scan/image.tar" \
+            | awk '{print $1}' \
+            > "$RUNNER_TEMP/trivy-scan/image.sha256"
+
+      - name: Restore Trivy database cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/trivy
+          key: trivy-0.76.0-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            trivy-0.76.0-${{ runner.os }}-
+
+      - name: Trivy vulnerability scan
+        id: trivy
+        run: |
+          mkdir -p "$HOME/.cache/trivy"
+
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            -v "$HOME/.cache/trivy:/cache" \
+            -v "$RUNNER_TEMP/trivy-scan:/scan" \
+            ghcr.io/aquasecurity/trivy:0.76.0 image \
+            --cache-dir /cache \
+            --input /scan/image.tar \
+            --scanners vuln \
+            --severity HIGH,CRITICAL \
+            --format json \
+            --output /scan/trivy-report.json \
+            --exit-code 1 \
+            --timeout 15m \
+            --skip-version-check
+
+      - name: Validate Trivy report
+        run: |
+          python3 .github/scripts/check-trivy-report.py \
+            --report "$RUNNER_TEMP/trivy-scan/trivy-report.json"
+
+      - name: Upload Trivy security report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-report-${{ inputs.module }}
+          path: ${{ runner.temp }}/trivy-scan/trivy-report.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Prepare verified image artifact
+        if: ${{ success() && github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') && github.ref_protected }}
+        env:
+          MODULE: ${{ inputs.module }}
+        run: |
+          python3 .github/scripts/prepare-image-artifact.py \
+            --module "$MODULE" \
+            --image "$IMAGE" \
+            --scan-dir "$RUNNER_TEMP/trivy-scan" \
+            --output "$RUNNER_TEMP/container-image"
+
+      - name: Upload verified image artifact
+        if: ${{ success() && github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') && github.ref_protected }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: container-image-${{ inputs.module }}
+          path: ${{ runner.temp }}/container-image/
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 2
+          overwrite: true
+
+      - name: Remove exported image archive
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/trivy-scan" "$RUNNER_TEMP/container-image"
+
+      - name: Inspect image
+        run: |
+          docker image inspect "$IMAGE"
+          docker history "$IMAGE"
+
+      - name: Docker build summary
+        env:
+          MODULE: ${{ inputs.module }}
+        run: |
+          SIZE=$(docker image inspect "$IMAGE" \
+            --format '{{.Size}}')
+
+          {
+            echo "## Docker Build Summary"
+            echo ""
+            echo "| Field | Value |"
+            echo "|---|---|"
+            echo "| Module | $MODULE |"
+            echo "| Image | $IMAGE |"
+            echo "| Commit | $GITHUB_SHA |"
+            echo "| Image size | $SIZE bytes |"
+            echo "| Artifact integrity | PASS |"
+            echo "| Registry publishing | Disabled |"
+          } >> "$GITHUB_STEP_SUMMARY"

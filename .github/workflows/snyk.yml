@@ -1,0 +1,20 @@
+name: Snyk Dependency Scanning
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: snyk-manual-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dependency-scan:
+    uses: ./.github/workflows/reusable-snyk.yml
+    with:
+      target_environment: production
+      mode: strict
+    secrets:
+      SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}

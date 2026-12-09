@@ -14,9 +14,6 @@
     <name>payment-paypal</name>
     <description>Payment with paypal service for yas project</description>
     <properties>
-        <sonar.organization>nashtech-garage</sonar.organization>
-        <sonar.host.url>https://sonarcloud.io</sonar.host.url>
-        <sonar.projectKey>nashtech-garage_yas-payment-paypal</sonar.projectKey>
     </properties>
     <dependencies>
         <dependency>
@@ -48,10 +45,6 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-aspectj</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.keycloak</groupId>
-            <artifactId>keycloak-spring-security-adapter</artifactId>
         </dependency>
         <dependency>
             <groupId>com.paypal.sdk</groupId>

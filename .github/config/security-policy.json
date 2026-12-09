@@ -1,0 +1,202 @@
+{
+  "schema_version": 1,
+  "source_run_id": 47681022202,
+  "baseline_date": "2026-12-06",
+  "expected_projects": [
+    "com.yas:backoffice-bff",
+    "com.yas:cart",
+    "com.yas:common-library",
+    "com.yas:customer",
+    "com.yas:delivery",
+    "com.yas:inventory",
+    "com.yas:location",
+    "com.yas:media",
+    "com.yas:order",
+    "com.yas:payment",
+    "com.yas:payment-paypal",
+    "com.yas:product",
+    "com.yas:promotion",
+    "com.yas:rating",
+    "com.yas:recommendation",
+    "com.yas:sampledata",
+    "com.yas:search",
+    "com.yas:storefront-bff",
+    "com.yas:tax",
+    "com.yas:webhook",
+    "com.yas:yas"
+  ],
+  "exceptions": [
+    {
+      "id": "SNYK-JAVA-COMGITHUBJAVAJSONTOOLS-19644208",
+      "package": "com.github.java-json-tools:jackson-coreutils",
+      "version": "2.0",
+      "severity": "high",
+      "projects": [
+        "com.yas:customer"
+      ],
+      "environment": "development",
+      "status": "pending_review",
+      "reason": "",
+      "approved_by": "",
+      "expires_on": null
+    },
+    {
+      "id": "SNYK-JAVA-ORGGLASSFISHJAXB-20883136",
+      "package": "org.glassfish.jaxb:xsom",
+      "version": "4.0.9",
+      "severity": "high",
+      "projects": [
+        "com.yas:customer"
+      ],
+      "environment": "development",
+      "status": "pending_review",
+      "reason": "",
+      "approved_by": "",
+      "expires_on": null
+    },
+    {
+      "id": "SNYK-JAVA-ORGGLASSFISHJAXB-20883142",
+      "package": "org.glassfish.jaxb:jaxb-core",
+      "version": "4.0.9",
+      "severity": "high",
+      "projects": [
+        "com.yas:customer"
+      ],
+      "environment": "development",
+      "status": "pending_review",
+      "reason": "",
+      "approved_by": "",
+      "expires_on": null
+    },
+    {
+      "id": "SNYK-JAVA-ORGJBOSSRESTEASY-20044968",
+      "package": "org.jboss.resteasy:resteasy-core",
+      "version": "6.2.9.Final",
+      "severity": "high",
+      "projects": [
+        "com.yas:customer"
+      ],
+      "environment": "development",
+      "status": "pending_review",
+      "reason": "",
+      "approved_by": "",
+      "expires_on": null
+    },
+    {
+      "id": "SNYK-JAVA-ORGSPRINGFRAMEWORKAI-16321394",
+      "package": "org.springframework.ai:spring-ai-pgvector-store",
+      "version": "1.0.0-M2",
+      "severity": "high",
+      "projects": [
+        "com.yas:recommendation"
+      ],
+      "environment": "development",
+      "status": "pending_review",
+      "reason": "",
+      "approved_by": "",
+      "expires_on": null
+    },
+    {
+      "id": "SNYK-JAVA-ORGSPRINGFRAMEWORKCLOUD-16624644",
+      "package": "org.springframework.cloud:spring-cloud-function-context",
+      "version": "5.0.1",
+      "severity": "high",
+      "projects": [
+        "com.yas:recommendation"
+      ],
+      "environment": "development",
+      "status": "pending_review",
+      "reason": "",
+      "approved_by": "",
+      "expires_on": null
+    },
+    {
+      "id": "SNYK-JAVA-ORGSPRINGFRAMEWORKCLOUD-16624645",
+      "package": "org.springframework.cloud:spring-cloud-function-context",
+      "version": "5.0.1",
+      "severity": "high",
+      "projects": [
+        "com.yas:recommendation"
+      ],
+      "environment": "development",
+      "status": "pending_review",
+      "reason": "",
+      "approved_by": "",
+      "expires_on": null
+    },
+    {
+      "id": "SNYK-JAVA-ORGSPRINGFRAMEWORKCLOUD-19267410",
+      "package": "org.springframework.cloud:spring-cloud-function-context",
+      "version": "5.0.1",
+      "severity": "high",
+      "projects": [
+        "com.yas:recommendation"
+      ],
+      "environment": "development",
+      "status": "pending_review",
+      "reason": "",
+      "approved_by": "",
+      "expires_on": null
+    },
+    {
+      "id": "SNYK-JAVA-ORGSPRINGFRAMEWORKCLOUD-19268251",
+      "package": "org.springframework.cloud:spring-cloud-context",
+      "version": "5.0.1",
+      "severity": "high",
+      "projects": [
+        "com.yas:backoffice-bff",
+        "com.yas:storefront-bff"
+      ],
+      "environment": "development",
+      "status": "pending_review",
+      "reason": "",
+      "approved_by": "",
+      "expires_on": null
+    },
+    {
+      "id": "SNYK-JAVA-ORGSPRINGFRAMEWORKCLOUD-22732847",
+      "package": "org.springframework.cloud:spring-cloud-gateway-server-webflux",
+      "version": "5.0.1",
+      "severity": "high",
+      "projects": [
+        "com.yas:backoffice-bff",
+        "com.yas:storefront-bff"
+      ],
+      "environment": "development",
+      "status": "pending_review",
+      "reason": "",
+      "approved_by": "",
+      "expires_on": null
+    },
+    {
+      "id": "SNYK-JAVA-ORGSPRINGFRAMEWORKCLOUD-22732851",
+      "package": "org.springframework.cloud:spring-cloud-gateway-server-webflux",
+      "version": "5.0.1",
+      "severity": "high",
+      "projects": [
+        "com.yas:backoffice-bff",
+        "com.yas:storefront-bff"
+      ],
+      "environment": "development",
+      "status": "pending_review",
+      "reason": "",
+      "approved_by": "",
+      "expires_on": null
+    },
+    {
+      "id": "SNYK-JAVA-ORGSPRINGFRAMEWORKCLOUD-22732853",
+      "package": "org.springframework.cloud:spring-cloud-gateway-server-webflux",
+      "version": "5.0.1",
+      "severity": "high",
+      "projects": [
+        "com.yas:backoffice-bff",
+        "com.yas:storefront-bff"
+      ],
+      "environment": "development",
+      "status": "pending_review",
+      "reason": "",
+      "approved_by": "",
+      "expires_on": null
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "default_threshold": 70,
+  "temporary_baselines": {
+    "payment": {
+      "covered": 248,
+      "total": 386
+    },
+    "common-library": {
+      "covered": 55,
+      "total": 101
+    }
+  },
+  "temporary_missing_reports": {
+    "backoffice-bff": "No existing tests or JaCoCo configuration",
+    "storefront-bff": "No existing tests",
+    "delivery": "No existing tests or JaCoCo configuration",
+    "sampledata": "No existing tests"
+  }
+}
