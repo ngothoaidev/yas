@@ -1,0 +1,81 @@
+name: Reusable GHCR Publish
+
+on:
+  workflow_call:
+    inputs:
+      module:
+        description: Docker-deployable Java module
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    name: Publish verified container image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    if: >-
+      ${{
+        github.repository == 'ngothoaidev/yas' &&
+        github.event_name == 'push' &&
+        github.ref_protected &&
+        (github.ref == 'refs/heads/main' ||
+         github.ref == 'refs/heads/develop')
+      }}
+
+    concurrency:
+      group: ghcr-${{ inputs.module }}-${{ github.sha }}
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download verified container artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: container-image-${{ inputs.module }}
+          path: ${{ runner.temp }}/container-image
+
+      - name: Verify and load container image
+        env:
+          MODULE: ${{ inputs.module }}
+        run: |
+          python3 .github/scripts/verify-image-artifact.py \
+            --module "$MODULE" \
+            --artifact-dir "$RUNNER_TEMP/container-image" \
+            --mode release
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish verified image
+        env:
+          MODULE: ${{ inputs.module }}
+        run: |
+          bash .github/scripts/publish-container-image.sh
+
+      - name: Upload release metadata
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-metadata-${{ inputs.module }}
+          path: ${{ runner.temp }}/release-metadata.json
+          retention-days: 14
+          if-no-files-found: error
+          overwrite: true
+
+      - name: Cleanup
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/container-image"
+          docker logout ghcr.io

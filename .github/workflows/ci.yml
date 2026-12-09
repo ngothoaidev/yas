@@ -392,3 +392,40 @@ jobs:
           SNYK_RESULT: ${{ needs.snyk-security.result }}
           HAS_DOCKER: ${{ needs.detect-changes.outputs.has_docker_changes }}
         run: bash .github/scripts/check-pipeline-gate.sh
+
+  # ============================================================
+  # JOB 7: AUTHORIZED GHCR PUBLISHING
+  # ============================================================
+
+  ghcr-publish:
+    name: GHCR Publish (${{ matrix.module }})
+
+    needs:
+      - detect-changes
+      - pipeline-gate
+
+    if: >-
+      ${{
+        needs.pipeline-gate.result == 'success' &&
+        needs.detect-changes.result == 'success' &&
+        needs.detect-changes.outputs.has_docker_changes == 'true' &&
+        github.repository == 'ngothoaidev/yas' &&
+        github.event_name == 'push' &&
+        github.ref_protected &&
+        (github.ref == 'refs/heads/main' ||
+         github.ref == 'refs/heads/develop')
+      }}
+
+    permissions:
+      contents: read
+      packages: write
+
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.detect-changes.outputs.docker_matrix) }}
+
+    uses: ./.github/workflows/reusable-ghcr-publish.yml
+
+    with:
+      module: ${{ matrix.module }}
