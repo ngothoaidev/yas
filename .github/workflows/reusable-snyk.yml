@@ -16,6 +16,9 @@ on:
 permissions:
   contents: read
 
+env:
+  SNYK_SCAN_THRESHOLD: high
+
 jobs:
   dependency-scan:
     name: Dependency Security Gate
@@ -69,7 +72,7 @@ jobs:
 
           snyk test \
             --maven-aggregate-project \
-            --severity-threshold=high \
+            --severity-threshold="$SNYK_SCAN_THRESHOLD" \
             --ignore-policy \
             --remote-repo-url=https://github.com/ngothoaidev/yas \
             --json-file-output=snyk-report.json || rc=$?
@@ -94,7 +97,8 @@ jobs:
             --policy .github/config/security-policy.json \
             --environment "$TARGET_ENVIRONMENT" \
             --mode "$SECURITY_MODE" \
-            --scan-exit-code "$SCAN_EXIT_CODE"
+            --scan-exit-code "$SCAN_EXIT_CODE" \
+            --scan-threshold "$SNYK_SCAN_THRESHOLD"
 
       - name: Upload Snyk report
         if: always()

@@ -94,7 +94,7 @@ def load_policy(path):
     return expected, exceptions
 
 
-def load_report(path, expected):
+def load_report(path, expected, scan_threshold=None):
     projects = read_json(path)
 
     require(
@@ -130,10 +130,16 @@ def load_report(path, expected):
             f"Unexpected package manager: {name}"
         )
 
-        require(
-            project.get("severityThreshold") == "high",
-            f"Unexpected scan threshold: {name}"
-        )
+        if "severityThreshold" in project:
+            require(
+                project["severityThreshold"] == "high",
+                f"Unexpected scan threshold: {name}"
+            )
+        else:
+            require(
+                scan_threshold == "high",
+                f"Missing scan threshold evidence: {name}"
+            )
 
         require(
             project.get("hasUnknownVersions") is False,
@@ -242,6 +248,13 @@ def main():
         default="production"
     )
 
+    parser.add_argument(
+        "--scan-threshold",
+        choices=["high"],
+        default=None,
+        help="Threshold explicitly configured by the scanner workflow"
+    )
+
     args = parser.parse_args()
 
     require(
@@ -257,7 +270,11 @@ def main():
 
     expected, exceptions = load_policy(args.policy)
 
-    findings = load_report(args.report, expected)
+    findings = load_report(
+        args.report,
+        expected,
+        args.scan_threshold
+    )
 
     require(
         bool(findings) == (args.scan_exit_code == 1),
