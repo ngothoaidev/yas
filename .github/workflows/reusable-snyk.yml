@@ -47,8 +47,32 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Install pinned Snyk CLI
-        run: npm install --global snyk@1.1309.1
+      - name: Install checksum-verified Snyk CLI
+        shell: bash
+        env:
+          SNYK_VERSION: '1.1309.1'
+          SNYK_SHA256: '728976a87371c5c631bd51a2d6f7d8dfcdcb59033cb020894c2ea85acb498d15'
+        run: |
+          set -euo pipefail
+
+          test "$(uname -s)" = "Linux"
+          test "$(uname -m)" = "x86_64"
+
+          BIN_DIR="$(mktemp -d "$RUNNER_TEMP/snyk-bin.XXXXXX")"
+
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/snyk/cli/releases/download/v${SNYK_VERSION}/snyk-linux" \
+            --output "$BIN_DIR/snyk"
+
+          printf '%s  %s\n' "$SNYK_SHA256" "$BIN_DIR/snyk" |
+            sha256sum -c -
+
+          chmod 755 "$BIN_DIR/snyk"
+
+          test "$("$BIN_DIR/snyk" --version)" = "$SNYK_VERSION"
+
+          echo "$BIN_DIR" >> "$GITHUB_PATH"
+          echo "SNYK VERIFIED BINARY: PASS"
 
       - name: Verify environment
         run: |
